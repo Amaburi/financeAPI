@@ -11,7 +11,7 @@ import (
 )
 
 func ConnectDB() *mongo.Client {
-	mongoURI := "mongodb+srv://drsservant:hokuto112@financeapi.vilkbtz.mongodb.net/?retryWrites=true&w=majority&appName=financeAPI"
+	mongoURI := "mongodb+srv://foxyninenineee:akame112@clusterfinanceapi.ccf3ywa.mongodb.net/?appName=ClusterFinanceApi"
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

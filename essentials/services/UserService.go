@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	models "financeapi/essentials/models"
+	"financeapi/essentials/utils"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -20,6 +21,7 @@ func NewUserService(client *mongo.Client, dbName string) *UserService {
 }
 
 func (s *UserService) CreateUser(user models.User) (models.User, error) {
+	// Check if username already exists
 	var existingUser models.User
 	err := s.collection.FindOne(
 		context.TODO(),
@@ -29,6 +31,23 @@ func (s *UserService) CreateUser(user models.User) (models.User, error) {
 	if err == nil {
 		return models.User{}, errors.New("username already exists")
 	}
+
+	// Check if email already exists
+	err = s.collection.FindOne(
+		context.TODO(),
+		bson.M{"email": user.Email},
+	).Decode(&existingUser)
+
+	if err == nil {
+		return models.User{}, errors.New("email already exists")
+	}
+
+	// Hash the password before storing
+	hashedPassword, err := utils.HashPassword(user.Password)
+	if err != nil {
+		return models.User{}, errors.New("failed to process password")
+	}
+	user.Password = hashedPassword
 
 	result, err := s.collection.InsertOne(context.TODO(), user)
 	if err != nil {
@@ -55,11 +74,13 @@ func (s *UserService) LoginUser(email string, password string) (models.User, err
 		bson.M{"email": email},
 	).Decode(&user)
 	if err != nil {
-		return models.User{}, errors.New("user not found")
+		// Use generic error message to prevent user enumeration
+		return models.User{}, errors.New("invalid credentials")
 	}
 
-	if user.Password != password {
-		return models.User{}, errors.New("invalid password")
+	// Verify password using bcrypt
+	if !utils.CheckPassword(password, user.Password) {
+		return models.User{}, errors.New("invalid credentials")
 	}
 
 	return user, nil

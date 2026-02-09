@@ -6,8 +6,6 @@ import (
 	config "financeapi/essentials/config"
 	"financeapi/essentials/models"
 	services "financeapi/essentials/services"
-	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,53 +16,75 @@ func LoginHandler(userService *services.UserService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var u models.User
 		if err := c.ShouldBindJSON(&u); err != nil {
-			c.JSON(400, gin.H{"error": err.Error()})
+			c.JSON(400, gin.H{"error": "Invalid request format"})
 			return
 		}
 
+		// Sanitize email
+		u.Email = sanitizeEmail(u.Email)
+
 		user, err := userService.LoginUser(u.Email, u.Password)
 		if err != nil {
-			c.JSON(401, gin.H{"error": "invalid credentials"})
+			// Use generic error message to prevent user enumeration
+			c.JSON(401, gin.H{"error": "Invalid email or password"})
 			return
 		}
 
 		tokenString, jti, err := auth.CreateToken(user.ID.Hex(), user.Username)
 		if err != nil {
-			c.JSON(500, gin.H{"error": "failed to create token"})
+			c.JSON(500, gin.H{"error": "Failed to generate token"})
 			return
 		}
+
 		collection := config.GetCollection(config.DB, "active_tokens")
 		_, err = collection.InsertOne(context.TODO(), bson.M{
 			"jti":       jti,
 			"user_id":   user.ID.Hex(),
 			"username":  user.Username,
-			"expiresAt": time.Now().Add(24 * time.Hour),
+			"expiresAt": time.Now().Add(2 * time.Hour),
 		})
 		if err != nil {
-			c.JSON(500, gin.H{"error": "failed to save token"})
+			c.JSON(500, gin.H{"error": "Failed to save token"})
 			return
 		}
-		c.JSON(200, gin.H{"token": tokenString})
+
+		c.JSON(200, gin.H{
+			"token":      tokenString,
+			"expires_in": 7200, // 2 hours in seconds
+			"token_type": "Bearer",
+		})
 	}
 }
 
-func ProtectedHandler(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	tokenString := r.Header.Get("Authorization")
-	if tokenString == "" {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, "Missing authorization header")
-		return
+// sanitizeEmail normalizes email input
+func sanitizeEmail(email string) string {
+	// Trim spaces and convert to lowercase
+	email = trimAndLower(email)
+	return email
+}
+
+func trimAndLower(s string) string {
+	s = s
+	for i := 0; i < len(s); i++ {
+		if s[i] > ' ' {
+			s = s[i:]
+			break
+		}
 	}
-	tokenString = tokenString[len("Bearer "):]
-
-	err := auth.VerifyToken(tokenString)
-	if err != nil {
-		w.WriteHeader(http.StatusUnauthorized)
-		fmt.Fprint(w, "Invalid token")
-		return
+	for i := len(s) - 1; i >= 0; i-- {
+		if s[i] > ' ' {
+			s = s[:i+1]
+			break
+		}
 	}
-
-	fmt.Fprint(w, "Welcome to the the protected area")
-
+	// Convert to lowercase
+	result := ""
+	for _, c := range s {
+		if c >= 'A' && c <= 'Z' {
+			result += string(c + 32)
+		} else {
+			result += string(c)
+		}
+	}
+	return result
 }
