@@ -10,8 +10,6 @@
 7. [Currency Support](#currency-support)
 8. [Examples](#examples)
 9. [Security](#security)
-10. [License](#license)
-
 ---
 
 ## 📖 Overview
